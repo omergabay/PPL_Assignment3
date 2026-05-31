@@ -104,12 +104,9 @@ export const typeofPrim = (p: PrimOp): Result<TExp> =>
     (p.op === 'string=?') ? makeOk(makeProcTExp([makeStrTExp(), makeStrTExp()] , makeBoolTExp())) :
     (p.op === 'display') ? makeOk(makeProcTExp([T()] , makeVoidTExp())) :
     (p.op === 'newline') ? makeOk(makeProcTExp([] , makeVoidTExp())) :
-    (p.op === 'cons') ?
-        makeFailure("HW3 3.1 - Implement this branch") :
-    (p.op === 'car') ?
-        makeFailure("HW3 3.1 - Implement this branch") :
-    (p.op === 'cdr') ?
-        makeFailure("HW3 3.1 - Implement this branch") :
+    (p.op === 'cons') ? (t => makeOk(makeProcTExp([t, makeListTExp(t)], makeListTExp(t))))(T()) :
+    (p.op === 'car') ? (t => makeOk(makeProcTExp([makeListTExp(t)], t)))(T()) :
+    (p.op === 'cdr') ? (t => makeOk(makeProcTExp([makeListTExp(t)], makeListTExp(t))))(T()) :
     makeFailure(`Primitive not yet implemented: ${p.op}`);
 
 // Purpose: compute the type of an if-exp
