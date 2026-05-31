@@ -1,1 +1,7 @@
 HW3.pdf
+global.d.ts
+jest.config.js
+package-lock.json
+package.json
+tsconfig.json
+node_modules/

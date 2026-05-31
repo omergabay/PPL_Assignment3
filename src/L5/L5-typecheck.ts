@@ -4,8 +4,9 @@ import { equals, map, zipWith } from 'ramda';
 import { isAppExp, isBoolExp, isCExp, isDefineExp, isIfExp, isLetrecExp, isLetExp, isNumExp,
          isPrimOp, isProcExp, isProgram, isStrExp, isVarRef, parseL5, parseL5Exp, unparse,
          AppExp, BoolExp, DefineExp, Exp, IfExp, LetrecExp, LetExp, NumExp,
-         Parsed, PrimOp, ProcExp, Program, StrExp } from "./L5-ast";
-import { applyTEnv, makeEmptyTEnv, makeExtendTEnv, TEnv } from "./TEnv";
+         Parsed, PrimOp, ProcExp, Program, StrExp, 
+         makeDefineExp} from "./L5-ast";
+import { applyTEnv, isEmptyTEnv, makeEmptyTEnv, makeExtendTEnv, TEnv } from "./TEnv";
 import { isProcTExp, makeBoolTExp, makeNumTExp, makeProcTExp, makeStrTExp, makeVoidTExp,
          parseTE, unparseTExp,
          BoolTExp, NumTExp, StrTExp, TExp, VoidTExp, 
@@ -217,12 +218,28 @@ export const typeofLetrec = (exp: LetrecExp, tenv: TEnv): Result<TExp> => {
 //   (define (var : texp) val)
 //   If typeof(exp.val, tenv) = texp
 //   Then typeof(exp) = void
-export const typeofDefine = (exp: DefineExp, tenv: TEnv): Result<VoidTExp> =>
-    makeFailure("HW3 2.1 - Implement this function");
+export const typeofDefine = (exp: DefineExp, tenv: TEnv): Result<VoidTExp> => {
+    const constraint = bind(typeofExp(exp.val, tenv), (valTE: TExp) =>
+                            checkEqualType(exp.var.texp, valTE, exp));
+    return bind(constraint, _ => makeOk(makeVoidTExp()));
+};
+
 
 // Purpose: compute the type of a program
 // Thread the TEnv through top-level expressions. A define extends the TEnv
 // for the expressions that follow it; the program type is the type of the
 // last expression.
 export const typeofProgram = (exp: Program, tenv: TEnv): Result<TExp> =>
-    makeFailure("HW3 2.2 - Implement this function");
+    typeofProgramExps(exp.exps,tenv);
+
+export const typeofProgramExps = (exps: List<Exp>, tenv: TEnv): Result<TExp> => {
+    if (!isNonEmptyList<Exp>(exps)) return makeFailure(`Unexpected empty list of expressions`);
+    const head = first(exps);
+    const tail = rest(exps);
+    if (isEmpty(tail)) return typeofExp(head, tenv);
+    if (isDefineExp(head))
+        return bind(typeofExp(head, tenv), _ =>
+            typeofProgramExps(tail, makeExtendTEnv([head.var.var], [head.var.texp], tenv)));
+    return bind(typeofExp(head, tenv), _ => typeofProgramExps(tail, tenv));
+};
+
