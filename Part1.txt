@@ -1,0 +1,292 @@
+================================================================
+Assignment 3 - Part 1: Theoretical Questions
+================================================================
+
+----------------------------------------------------------------
+Question 1.1 [6 points] - Typing Statements (True/False)
+----------------------------------------------------------------
+
+1. {f:(T1 -> T2), g:(T1 -> T2), a: T1} |- (f (g a)):T2
+
+   Answer: False
+
+   Explanation: g:(T1 -> T2) applied to a:T1 gives (g a):T2. But f:(T1 -> T2) expects
+   an argument of type T1, not T2. Applying f to (g a) would require T2 = T1, which
+   is not given. Type error.
+
+
+2. {f:(T1 * T2 -> T3)} |- (lambda (x) (f x y)): (T2 -> T3)
+
+   Answer: False
+
+   Explanation: Two issues:
+   (1) y is a free variable not in the type environment (only f is in scope),
+       so (f x y) cannot be type-checked.
+   (2) Even if y were in scope, the claimed type (T2 -> T3) would type x as T2,
+       but f:(T1 * T2 -> T3) requires its first argument to be T1. This forces
+       T1 = T2, which is not given.
+
+
+3. {f:(T1 * T2 -> T3), y: T2} |- (lambda (x) (f x y)):(T1 -> T3)
+
+   Answer: True
+
+
+----------------------------------------------------------------
+Question 1.2 [15 points] - Type Inference (Type Equations Method)
+----------------------------------------------------------------
+
+----------
+1.2.1  (lambda (f1 g1 x1 y1) (f1 (g1 y1 x1) (g1 x1 y1)))
+----------
+
+i. Pool (fresh type variables per sub-expression):
+
+   Expression                                        | Type Variable
+   --------------------------------------------------|---------------
+   (lambda (f1 g1 x1 y1) (f1 (g1 y1 x1) (g1 x1 y1)))| T0
+   f1                                                | T1
+   g1                                                | T2
+   x1                                                | T3
+   y1                                                | T4
+   (f1 (g1 y1 x1) (g1 x1 y1))                       | T5
+   (g1 y1 x1)                                        | T6
+   (g1 x1 y1)                                        | T7
+
+
+ii. Equations:
+
+   From lambda (T0):
+     T0 = (T1 * T2 * T3 * T4 -> T5)
+
+   From AppExp (f1 (g1 y1 x1) (g1 x1 y1)) → T5:
+     T1 = (T6 * T7 -> T5)
+
+   From AppExp (g1 y1 x1) → T6:
+     T2 = (T4 * T3 -> T6)
+
+   From AppExp (g1 x1 y1) → T7:
+     T2 = (T3 * T4 -> T7)
+
+
+iii. Result: Succeeds
+
+   Unification steps:
+   - T0 = (T1 * T2 * T3 * T4 -> T5)         => sub T0
+   - T1 = (T6 * T7 -> T5)                   => sub T1
+   - T2 = (T4 * T3 -> T6)                   => sub T2
+   - Apply sub to eq4: (T4 * T3 -> T6) = (T3 * T4 -> T7)
+     Split into:
+       T4 = T3   => sub T4
+       T3 = T3   => trivially true, skip
+       T6 = T7   => sub T6
+
+   Final substitution:
+   {
+     T0 -> ((T7 * T7 -> T5) * (T3 * T3 -> T7) * T3 * T3 -> T5)
+     T1 -> (T7 * T7 -> T5)
+     T2 -> (T3 * T3 -> T7)
+     T4 -> T3
+     T6 -> T7
+   }
+
+   Type of expression:
+   ((T7 * T7 -> T5) * (T3 * T3 -> T7) * T3 * T3 -> T5)
+
+
+----------
+1.2.2  ((lambda (f1) (lambda (x1) (f1 x1 x1))) (lambda (y1) y1))
+----------
+
+i. Pool:
+
+   Expression                                              | Type Variable
+   --------------------------------------------------------|---------------
+   ((lambda (f1) (lambda (x1) (f1 x1 x1))) (lambda (y1) y1))  | T0
+   (lambda (f1) (lambda (x1) (f1 x1 x1)))                 | T1
+   f1                                                      | T2
+   (lambda (x1) (f1 x1 x1))                               | T3
+   x1                                                      | T4
+   (f1 x1 x1)                                             | T5
+   (lambda (y1) y1)                                        | T6
+   y1                                                      | T7
+
+
+ii. Equations:
+
+   From outer AppExp (T0):
+     T1 = (T6 -> T0)
+
+   From outer lambda (T1):
+     T1 = (T2 -> T3)
+
+   From inner lambda (T3):
+     T3 = (T4 -> T5)
+
+   From AppExp (f1 x1 x1) -> T5:
+     T2 = (T4 * T4 -> T5)
+
+   From rand lambda (T6):
+     T6 = (T7 -> T7)
+
+
+iii. Result: Fails
+
+   Unification steps:
+   - T1 = (T6 -> T0)                           => sub T1
+   - Apply sub to eq2: (T6 -> T0) = (T2 -> T3)
+     Split: T6 = T2 => sub T6 -> T2
+            T0 = T3 => sub T0 -> T3
+   - T3 = (T4 -> T5)                           => sub T3, update T0 -> (T4 -> T5)
+   - T2 = (T4 * T4 -> T5)                      => sub T2, update T6 -> (T4 * T4 -> T5)
+   - Apply sub to eq5: T6 = (T7 -> T7)
+     T6 -> (T4 * T4 -> T5), so: (T4 * T4 -> T5) = (T7 -> T7)
+
+   Error: Incompatible types — (T4 * T4 -> T5) has 2 parameters but (T7 -> T7) has 1.
+   Triggered because (lambda (y1) y1) is a 1-argument function but f1 is used as
+   a 2-argument function in (f1 x1 x1).
+
+
+----------
+1.2.3  ((lambda (f1) (lambda (x1) ((f1 x1) x1))) (lambda (y1) y1))
+----------
+
+i. Pool:
+
+   Expression                                              | Type Variable
+   --------------------------------------------------------|---------------
+   ((lambda (f1) (lambda (x1) ((f1 x1) x1))) (lambda ...))| T0
+   (lambda (f1) (lambda (x1) ((f1 x1) x1)))               | T1
+   f1                                                      | T2
+   (lambda (x1) ((f1 x1) x1))                             | T3
+   x1                                                      | T4
+   ((f1 x1) x1)                                           | T5
+   (f1 x1)                                                 | T6
+   (lambda (y1) y1)                                        | T7
+   y1                                                      | T8
+
+
+ii. Equations:
+
+   From outer AppExp (T0):
+     T1 = (T7 -> T0)
+
+   From outer lambda (T1):
+     T1 = (T2 -> T3)
+
+   From inner lambda (T3):
+     T3 = (T4 -> T5)
+
+   From AppExp ((f1 x1) x1) -> T5:
+     T6 = (T4 -> T5)
+
+   From AppExp (f1 x1) -> T6:
+     T2 = (T4 -> T6)
+
+   From rand lambda (T7):
+     T7 = (T8 -> T8)
+
+
+iii. Result: Fails
+
+   Unification steps:
+   - T1 = (T7 -> T0)                           => sub T1
+   - Apply sub to eq2: (T7 -> T0) = (T2 -> T3)
+     Split: T7 = T2 => sub T7 -> T2
+            T0 = T3 => sub T0 -> T3
+   - T3 = (T4 -> T5)                           => sub T3, update T0 -> (T4 -> T5)
+   - T6 = (T4 -> T5)                           => sub T6
+   - T2 = (T4 -> T6) = (T4 -> (T4 -> T5))     => sub T2
+     update T7 -> (T4 -> (T4 -> T5))
+   - Apply sub to eq6: T7 = (T8 -> T8)
+     T7 -> (T4 -> (T4 -> T5)), so: (T4 -> (T4 -> T5)) = (T8 -> T8)
+     Split: T4 = T8 => sub T4 -> T8
+            (T8 -> T5) = T8
+     Try to sub T8 -> (T8 -> T5): T8 occurs in (T8 -> T5)
+
+   Error: Occur check — circular substitution T8 in (T8 -> T5).
+   Triggered because ((f1 x1) x1) requires x1 to be applied to itself,
+   which demands a self-referential type with no finite solution.
+
+
+----------------------------------------------------------------
+Question 1.3 [14 points] - Sum Types
+----------------------------------------------------------------
+
+Expression: (lambda (f) (f (right (lambda (s) (f (left s))))))
+
+i. Pool:
+
+   Expression                                              | Type Variable
+   --------------------------------------------------------|---------------
+   (lambda (f) (f (right (lambda (s) (f (left s))))))      | T0
+   f                                                       | T1
+   (f (right (lambda (s) (f (left s)))))                   | T2
+   (right (lambda (s) (f (left s))))                       | T3
+   (lambda (s) (f (left s)))                               | T4
+   s                                                       | T5
+   (f (left s))                                            | T6
+   (left s)                                                | T7
+
+   Note: T8, T9 are fresh TVars introduced by the left/right sum type rules.
+
+
+ii. Equations:
+
+   From lambda (T0):
+     T0 = (T1 -> T2)
+
+   From outer AppExp (f (right ...)) -> T2:
+     T1 = (T3 -> T2)
+
+   From (right E) where E=(lambda (s)...) has type T4:
+     T3 = T8 + T4
+
+   From inner lambda (T4):
+     T4 = (T5 -> T6)
+
+   From inner AppExp (f (left s)) -> T6:
+     T1 = (T7 -> T6)
+
+   From (left E) where E=s has type T5:
+     T7 = T5 + T9
+
+
+iii. Result: Succeeds
+
+   Unification steps:
+   - T0 = (T1 -> T2)                          => sub T0
+   - T1 = (T3 -> T2)                          => sub T1
+   - T3 = T8 + T4                             => sub T3
+   - T4 = (T5 -> T6)                          => sub T4
+     T3 -> (T8 + (T5 -> T6))
+     T1 -> ((T8 + (T5 -> T6)) -> T2)
+   - Apply sub to eq5: T1 = (T7 -> T6)
+     ((T8 + (T5 -> T6)) -> T2) = (T7 -> T6)
+     Split: T8 + (T5 -> T6) = T7  => sub T7 -> (T8 + (T5 -> T6))
+            T2 = T6               => sub T2 -> T6
+   - Apply sub to eq6: T7 = T5 + T9
+     (T8 + (T5 -> T6)) = (T5 + T9)
+     Split (sum type): T8 = T5    => sub T8 -> T5
+                       (T5 -> T6) = T9  => sub T9 -> (T5 -> T6)
+
+   Final substitution:
+   {
+     T0 -> (((T5 + (T5 -> T6)) -> T6) -> T6)
+     T1 -> ((T5 + (T5 -> T6)) -> T6)
+     T2 -> T6
+     T3 -> (T5 + (T5 -> T6))
+     T4 -> (T5 -> T6)
+     T7 -> (T5 + (T5 -> T6))
+     T8 -> T5
+     T9 -> (T5 -> T6)
+   }
+
+   Type of the expression:
+   (((T5 + (T5 -> T6)) -> T6) -> T6)
+
+   Meaning: a function that takes f of type ((T5 + (T5 -> T6)) -> T6)
+   and returns T6. f must handle both a plain T5 (via left) and a
+   function (T5 -> T6) (via right).
+
+================================================================

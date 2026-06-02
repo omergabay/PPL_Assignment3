@@ -229,7 +229,7 @@ export const typeofDefine = (exp: DefineExp, tenv: TEnv): Result<VoidTExp> => {
 export const typeofProgram = (exp: Program, tenv: TEnv): Result<TExp> =>
     typeofProgramExps(exp.exps,tenv);
 
-export const typeofProgramExps = (exps: List<Exp>, tenv: TEnv): Result<TExp> => {
+const typeofProgramExps = (exps: List<Exp>, tenv: TEnv): Result<TExp> => {
     if (!isNonEmptyList<Exp>(exps)) return makeFailure(`Unexpected empty list of expressions`);
     const head = first(exps);
     const tail = rest(exps);
